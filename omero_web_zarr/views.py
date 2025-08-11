@@ -48,6 +48,8 @@ PIXEL_TYPES = {
     PixelsTypedouble: np.float64
 }
 
+ZARR_V3 = zarr.__version__ >= "3"
+
 
 @login_required()
 def index(request, conn=None, **kwargs):
@@ -171,8 +173,12 @@ def image_zarray(request, iid, level, conn=None, **kwargs):
     rsp = {"data": "fail"}
     with tempfile.TemporaryDirectory() as tmpdirname:
         # creates EMPTY zarray, but it's all we need to write .zarray
-        zarr.open_array(tmpdirname, mode='w', shape=shape,
-                        chunks=chunks, dtype=np_type)
+        if ZARR_V3:  # forces writing in V2 format
+            zarr.open_array(tmpdirname, mode='w', shape=shape,
+                            zarr_format=2, chunks=chunks, dtype=np_type)
+        else:
+            zarr.open_array(tmpdirname, mode='w', shape=shape,
+                            chunks=chunks, dtype=np_type)
 
         # reads zarray
         zattrs_path = os.path.join(tmpdirname, '.zarray')
@@ -180,7 +186,7 @@ def image_zarray(request, iid, level, conn=None, **kwargs):
             json_text = reader.read()
             rsp = json.loads(json_text)
 
-    # seems that zarr.open_arry doesn't support dimension_separator
+    # seems that zarr.open_array doesn't support dimension_separator
     rsp["dimension_separator"] = "/"
 
     return JsonResponse(rsp)
@@ -257,8 +263,13 @@ def image_chunk(request, iid, level, chunk, conn=None, **kwargs):
     data = ""
     with tempfile.TemporaryDirectory() as tmpdirname:
         # write single chunk to array of same shape
-        zarr_array = zarr.open_array(tmpdirname, mode='w', shape=chunks,
-                                     chunks=chunks, dtype=plane.dtype)
+        if ZARR_V3:  # forces writing in V2 format
+            zarr_array = zarr.open_array(tmpdirname, mode='w', shape=chunks,
+                                         zarr_format=2, chunks=chunks,
+                                         dtype=np_type)
+        else:
+            zarr_array = zarr.open_array(tmpdirname, mode='w', shape=chunks,
+                                         chunks=chunks, dtype=np_type)
         zarr_array[tuple(indices)] = plane
 
         # reads chunk
